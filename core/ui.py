@@ -47,9 +47,3 @@ def demo_mode() -> bool:
     except MissingKeyError:
         return True
 
-
-def demo_banner() -> None:
-    if demo_mode():
-        st.info("**This is a read-only demo of my Vinyl Agent.** It’s built around my own record collection, "
-                "so it shows what the agent has already found for me. Searching for new data runs on my own "
-                "computer, where my accounts are connected.", icon=":material/album:")

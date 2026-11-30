@@ -9,7 +9,7 @@ import streamlit as st
 from core import collection, grading, storage, valuation
 from core.config import MissingKeyError, get_discogs_token, show_collection_total
 from core.format import ago, condition, money, money_range, pressing
-from core.ui import demo_banner, demo_mode, flash, md, show_flash
+from core.ui import demo_mode, flash, md, show_flash
 from tools import discogs, ebay
 
 ACCENT = "#B4441C"  # matches primaryColor in .streamlit/config.toml
@@ -66,7 +66,6 @@ st.caption("Each record is matched to its exact pressing on Discogs. Values come
 
 ready, key_problem = discogs_ready()
 demo = demo_mode()
-demo_banner()
 if not ready and not demo:
     st.warning(key_problem, icon=":material/key:")
 
@@ -76,13 +75,7 @@ summary = valuation.summarize(records)
 cur = summary["currency"] or "USD"
 prices_locked = any((r.get("value") or {}).get("locked") for r in records)
 ebay_valued = any((r.get("value") or {}).get("source") == "ebay" for r in records)
-if ebay_valued:
-    st.info("**Values are estimates from eBay listings.** Discogs's sale-based prices need PayPal, so each "
-            "record's value comes from what comparable copies are listed for on eBay right now, in the same "
-            "condition as yours (or VG to NM if you haven't set it). These are asking prices, so real sales "
-            "are often a bit lower. Records with fewer than 3 comparable listings show as unknown.",
-            icon=":material/storefront:")
-elif prices_locked:
+if prices_locked and not ebay_valued:
     st.info("**Values are Unknown for now.** Discogs only shares sale-based prices with accounts that "
             "finished seller setup, including connecting PayPal "
             f"([seller settings]({discogs.SELLER_SETTINGS_URL})). Without that, the app can estimate values "

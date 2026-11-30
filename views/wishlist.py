@@ -6,7 +6,7 @@ import streamlit as st
 from core import deals, grading, storage, wishlist
 from core.config import MissingKeyError, get_discogs_token, get_ebay_credentials
 from core.format import ago, money
-from core.ui import claude_status, demo_banner, demo_mode, flash, md, show_flash
+from core.ui import claude_status, demo_mode, flash, md, show_flash
 from tools import discogs
 
 RATING_LABEL = {deals.GREAT: "🟢 Great Deal", deals.FAIR: "🟡 Fair", deals.OVER: "🔴 Overpriced",
@@ -78,7 +78,6 @@ st.caption("Records you want, with current listings from eBay and Discogs. Each 
 
 keys = key_status()
 demo = demo_mode()
-demo_banner()
 if not demo:
     if keys["discogs"]:
         st.warning(keys["discogs"], icon=":material/key:")

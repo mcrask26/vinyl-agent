@@ -6,7 +6,7 @@ from core import deals, discover, storage
 from core.config import (MissingKeyError, get_lastfm_key, get_spotify_client_id, get_spotify_redirect_uri)
 from core.format import ago, money
 from core.names import norm_artist
-from core.ui import claude_status, demo_banner, demo_mode, flash, md, show_flash
+from core.ui import claude_status, demo_mode, flash, md, show_flash
 from tools import claude, spotify
 
 RATING_BADGE = {deals.GREAT: "🟢 Great Deal", deals.FAIR: "🟡 Fair", deals.OVER: "🔴 Overpriced",
@@ -84,7 +84,6 @@ st.title("Discover")
 st.caption("New records picked from what you own and what you stream. Nothing here is bought: "
            "you can add things to your wishlist, and the deal finder takes it from there.")
 demo = demo_mode()
-demo_banner()
 show_flash()
 if not demo:
     claude_status()
@@ -188,8 +187,7 @@ with tab_spotify:
     sp_missing = key_missing(get_spotify_client_id)
     token = storage.get_state("spotify_token")
     if sp_missing and demo:
-        st.info("Spotify login works only on my own computer, where my Spotify account is connected.",
-                icon=":material/music_note:")
+        st.caption("Spotify login works only on my own computer, where my Spotify account is connected.")
     elif sp_missing:
         st.warning(sp_missing, icon=":material/key:")
         st.caption(f"In the Spotify app settings the Redirect URI must be exactly `{get_spotify_redirect_uri()}`.")

@@ -6,7 +6,7 @@ import streamlit as st
 
 from core import alerts, deals, grading, storage
 from core.format import ago, money
-from core.ui import demo_banner, demo_mode, flash, md, show_flash
+from core.ui import demo_mode, flash, md, show_flash
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEDULE_PLIST = Path.home() / "Library/LaunchAgents/com.vinylagent.dailycheck.plist"
@@ -52,10 +52,9 @@ def alert_card(a: dict) -> None:
 st.title("Alerts")
 st.caption("Great Deals on your wishlist: a price that fits your max, a condition that meets your minimum, "
            "and nothing suspicious about the listing.")
-st.info("Vinyl Agent never buys anything. **Buy now** only opens the listing on eBay or Discogs, "
-        "where you check it and pay yourself.", icon=":material/shield:")
+st.caption(":material/shield: Vinyl Agent never buys anything. **Buy now** only opens the listing on eBay or "
+           "Discogs, where you check it and pay yourself.")
 demo = demo_mode()
-demo_banner()
 show_flash()
 
 wishes = storage.list_wishes()
