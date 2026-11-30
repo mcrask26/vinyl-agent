@@ -48,6 +48,13 @@ def title_of(rec: dict) -> str:
     return f"{rec['artist']} – {rec['album']}" + (f" ({year})" if year else "")
 
 
+def short_pressing(rel: dict) -> str:
+    """'Reprise Records RS-6267 · US': label, first catalog number and country."""
+    label = (rel.get("labels") or [""])[0]
+    catno = (rel.get("catno") or "").split(",")[0].strip()
+    return " · ".join(x for x in [" ".join(y for y in [label, catno] if y), rel.get("country")] if x)
+
+
 def value_note(rec: dict) -> str:
     if not rec["release_id"]:
         return "Not matched to Discogs yet, so no value."
@@ -62,7 +69,8 @@ def value_note(rec: dict) -> str:
 # ---------- Page ----------
 
 st.title("My Collection")
-st.caption("Each record is matched to its exact pressing on Discogs. Values come from Discogs's sale-based prices when your account has them, otherwise from current eBay listings.")
+st.caption("Every record is matched to its exact pressing on Discogs, then valued from what comparable "
+           "copies are listed for on eBay right now.")
 
 ready, key_problem = discogs_ready()
 demo = demo_mode()
@@ -97,13 +105,19 @@ if show_total:
 else:  # each record keeps its own value; the collection's total isn't shown (SHOW_COLLECTION_TOTAL=1 to show it)
     c2, c3, c4 = st.columns([1, 1, 1])
 c2.metric("Records", summary["count"])
-c2.caption(f"{summary['valued']} valued · {summary['unvalued']} without a value"
-           + (f" · {summary['low_confidence']} low confidence" if summary.get("low_confidence") else ""))
-c3.metric("Last refreshed", ago(last_valued))
-with c4:
-    refresh = st.button("Refresh values", icon=":material/refresh:", type="primary", disabled=not ready or not records,
-                        help="Re-prices every matched record and saves a snapshot for the chart. About 2 seconds "
-                             "per record with Discogs prices, 3-5 seconds with eBay estimates.")
+c3.metric("With a value", summary["valued"])
+c3.caption(f"{summary['unvalued']} unknown" + (f" · {summary['low_confidence']} low confidence"
+                                                  if summary.get("low_confidence") else ""))
+refresh = False
+if demo:
+    c4.metric("Values last updated", ago(last_valued))
+else:
+    with c4:
+        st.caption(f"Values last updated {ago(last_valued)}")
+        refresh = st.button("Refresh values", icon=":material/refresh:", type="primary",
+                            disabled=not ready or not records,
+                            help="Re-prices every matched record and saves a snapshot for the chart. About 3 to 5 "
+                                 "seconds per record.")
 if summary["mixed_currency"]:
     st.warning("Your records are priced in more than one currency, so the total mixes currencies. "
                "Set DISCOGS_CURRENCY and your Discogs seller currency to match.")
@@ -152,7 +166,8 @@ with left:
                 if rel.get("thumb"):
                     st.image(rel.get("cover") or rel["thumb"], width="stretch")
                 st.markdown(md(f"**{money(rec['value']['typical'], rec['value']['currency'])}**"))
-                st.caption(f"{rec['artist']} – {rec['album']} · {grading.short(rec['media_condition'])}")
+                grade = grading.short(rec["media_condition"])
+                st.caption(f"{rec['artist']} – {rec['album']}" + (f" · {grade}" if grade else ""))
 
 if right is not None:
     with right:
@@ -228,7 +243,7 @@ def confirm(release_id: int):
     st.rerun()
 
 
-if not matching:
+if not matching and not demo:
     with st.expander("Add a record", icon=":material/add:", expanded=not records):
         with st.form("add_record", clear_on_submit=False, border=False):
             a1, a2, a3 = st.columns(3)
@@ -249,7 +264,7 @@ if not matching:
                 st.error(f"Please fill in: {', '.join(missing)}.")
             else:
                 start_matching(None, artist.strip(), album.strip(), catno.strip(), media, sleeve, notes)
-else:
+elif matching:
     with st.container(border=True):
         verb = "Re-match" if matching["record_id"] else "Match"
         st.subheader(f"{verb}: {matching['artist']} – {matching['album']}")
@@ -306,28 +321,29 @@ if not records:
     st.info("Your collection is empty. Add your first record above.")
     st.stop()
 
-query = st.text_input("Filter", placeholder="Search artist, album, label…", label_visibility="collapsed")
+query = st.text_input("Filter", placeholder="Search by artist, album or label…", label_visibility="collapsed")
+any_graded = any(r["media_condition"] for r in records)
 rows = []
 for rec in records:
     rel = rec.get("release") or {}
     v = rec.get("value") or {}
     ok = v.get("status") == valuation.OK
-    rows.append({
+    row = {
         "id": rec["id"],
         "Cover": rel.get("thumb") or None,
         "Artist": rec["artist"],
         "Album": rec["album"],
         "Year": rel.get("year"),
-        "Pressing": pressing(rel) or "Not matched",
-        "Condition": condition(rec["media_condition"], rec["sleeve_condition"]),
-        "Low": v.get("low") if ok else None,
-        "Typical": v.get("typical") if ok else None,
-        "High": v.get("high") if ok else None,
+        "Value": v.get("typical") if ok else None,
+        "Range": money_range(v["low"], v["high"], v["currency"]) if ok else "Unknown",
         "Confidence": (v.get("confidence") or "").capitalize() if ok else "",
-        "Cheapest listing (not value)": for_sale(rec.get("market"), cur),
-        "Note": value_note(rec),
+        "Songs": len(rel.get("tracklist") or []) or None,
+        "Pressing": short_pressing(rel) if rec["release_id"] else "Not matched",
         "Discogs": rel.get("url"),
-    })
+    }
+    if any_graded:
+        row["Condition"] = condition(rec["media_condition"], rec["sleeve_condition"])
+    rows.append(row)
 df = pd.DataFrame(rows)
 if query:
     q = query.lower()
@@ -335,28 +351,28 @@ if query:
 
 money_fmt = "$%.2f" if cur == "USD" else "%.2f " + cur
 st.dataframe(
-    df.drop(columns=["id"]), hide_index=True, row_height=60,
+    df.drop(columns=["id"]), hide_index=True, row_height=60, width="stretch",
     column_config={
         "Cover": st.column_config.ImageColumn(width="small"),
-        "Year": st.column_config.NumberColumn(format="%d"),
-        "Condition": st.column_config.TextColumn(help="Record / sleeve grade"),
-        "Low": st.column_config.NumberColumn(format=money_fmt),
-        "Typical": st.column_config.NumberColumn(format=money_fmt),
-        "High": st.column_config.NumberColumn(format=money_fmt),
-        "Cheapest listing (not value)": st.column_config.TextColumn(
-            help="How many copies of this pressing are listed on Discogs right now, and the cheapest asking "
-                 "price in any condition (often a worn copy). Not what your record is worth."),
+        "Year": st.column_config.NumberColumn(format="%d", width="small"),
+        "Value": st.column_config.NumberColumn(format=money_fmt, width="small",
+                                               help="Typical value: the middle price of comparable eBay listings."),
+        "Range": st.column_config.TextColumn(help="The middle half of comparable listings' prices."),
         "Confidence": st.column_config.TextColumn(
-            help="How far to trust an eBay estimate. Good: 10 or more comparable listings of your pressing. "
+            width="small",
+            help="How far to trust the value. Good: 10 or more comparable listings of this pressing. "
                  "Medium: 5 to 9, or other pressings mixed in. Low: fewer than 5, so treat it as a rough guide."),
-        "Note": st.column_config.TextColumn(width="medium"),
-        "Discogs": st.column_config.LinkColumn(display_text="Open"),
+        "Songs": st.column_config.NumberColumn(width="small", help="Number of songs. See them under Record details."),
+        "Pressing": st.column_config.TextColumn(help="Label, catalog number and country of this exact pressing."),
+        "Condition": st.column_config.TextColumn(help="Record / sleeve grade"),
+        "Discogs": st.column_config.LinkColumn(display_text="Open", width="small"),
     },
 )
 
-# ----- Edit one record -----
+# ----- One record -----
 
 st.subheader("Record details")
+st.caption("Pick a record to see its pressing, how its value was worked out, and its songs.")
 by_id = {r["id"]: r for r in records}
 chosen = st.selectbox("Record", list(by_id), format_func=lambda i: title_of(by_id[i]), label_visibility="collapsed")
 rec = by_id[chosen]
@@ -364,76 +380,78 @@ rel = rec.get("release") or {}
 v = rec.get("value") or {}
 
 with st.container(border=True):
-    pic, details, edit = st.columns([1, 2, 2], gap="medium")
+    pic, details = st.columns([1, 3], gap="large")
     if rel.get("cover"):
         pic.image(rel["cover"], width="stretch")
     with details:
-        st.markdown(f"**{title_of(rec)}**")
+        st.markdown(f"### {title_of(rec)}")
         if rec["release_id"]:
             st.caption(pressing(rel))
             if rel.get("genres") or rel.get("styles"):
                 st.caption(" · ".join(rel.get("genres", []) + rel.get("styles", [])))
+            if v.get("status") == valuation.OK:
+                level = (v.get("confidence") or "").capitalize()
+                st.markdown(md(f"Value **{money(v['typical'], v['currency'])}** · range "
+                               f"{money_range(v['low'], v['high'], v['currency'])}"
+                               + (f" · {level} confidence" if level else "")))
+                st.caption(v["reason"])
+            else:
+                st.warning(value_note(rec))
+
             songs = rel.get("tracklist") or []
+            b1, b2, b3, _ = st.columns([1, 1.3, 1, 1.2])
             if songs:
-                with st.popover(f"Songs ({len(songs)})", icon=":material/queue_music:"):
+                with b1.popover(f"Songs ({len(songs)})", icon=":material/queue_music:", width="stretch"):
                     st.markdown(f"**{title_of(rec)}**")
                     for t in songs:
                         line = f"{t['position']}  {t['title']}" if t.get("position") else t["title"]
                         st.markdown(md(line + (f"  ·  {t['duration']}" if t.get("duration") else "")))
-            if v.get("status") == valuation.OK:
-                st.markdown(md(f"Typical **{money(v['typical'], v['currency'])}** · "
-                               f"range {money_range(v['low'], v['high'], v['currency'])}"))
-                st.caption(v["reason"])
-                if valuation.confidence_note(v):
-                    st.caption(f":material/info: {valuation.confidence_note(v)}")
-            else:
-                st.warning(value_note(rec))
             if v.get("source") == "ebay" and v.get("listings"):
-                with st.popover(f"eBay listings used ({len(v['listings'])})"):
+                with b2.popover(f"eBay listings ({len(v['listings'])})", icon=":material/sell:", width="stretch"):
                     st.caption("Fixed-price listings found for this record, with the grade read from each. "
                                "Auctions, bootlegs and listings that describe damage are left out.")
                     for l in sorted(v["listings"], key=lambda l: l["price"])[:25]:
                         st.caption(md(f"{money(l['price'])} · {grading.short(l['grade']) if l['grade'] else 'grade unknown'}"
                                       f" · [{l['title']}]({l['url']})"))
-            market = rec.get("market") or {}
-            if market:
-                lowest = market.get("lowest_price")
-                st.caption(md(f"Right now on Discogs: {market.get('num_for_sale', 0)} for sale"
-                              + (f", cheapest {money(lowest, market.get('currency') or cur)} (any condition)" if lowest is not None else "")))
+            if rel.get("url"):
+                b3.link_button("Discogs", rel["url"], icon=":material/open_in_new:", width="stretch")
             if rec.get("suggestions"):
                 with st.popover("Price by condition"):
                     st.table(pd.DataFrame(
                         [{"Grade": g, "Suggested": money(rec["suggestions"][g], v.get("currency") or cur)}
                          for g in grading.MEDIA_GRADES if g in rec["suggestions"]]).set_index("Grade"))
-            st.caption(f"Valued {ago(rec['valued_at'])} · [Open on Discogs]({rel.get('url')})")
+            st.caption(f"Valued {ago(rec['valued_at'])}"
+                       + (f" · {rec['notes']}" if rec.get("notes") else ""))
         else:
             st.warning("Not matched to a Discogs release, so it has no value. Use “Match on Discogs”.")
         if rec["catno_entered"]:
             st.caption(f"Catalog number you entered: {rec['catno_entered']}")
 
-    with edit:
+    with st.expander("Edit this record", icon=":material/edit:"):
         with st.form(f"edit_{chosen}", border=False):
             media_i = grading.MEDIA_GRADES.index(rec["media_condition"]) if rec["media_condition"] in grading.MEDIA_GRADES else None
             sleeve_i = grading.SLEEVE_GRADES.index(rec["sleeve_condition"]) if rec["sleeve_condition"] in grading.SLEEVE_GRADES else None
-            new_media = st.selectbox("Record condition", grading.MEDIA_GRADES, index=media_i, help=grading.GRADE_HELP)
-            new_sleeve = st.selectbox("Sleeve condition", grading.SLEEVE_GRADES, index=sleeve_i)
-            new_notes = st.text_input("Notes", value=rec["notes"] or "")
+            f1, f2, f3 = st.columns(3)
+            new_media = f1.selectbox("Record condition", grading.MEDIA_GRADES, index=media_i, help=grading.GRADE_HELP)
+            new_sleeve = f2.selectbox("Sleeve condition", grading.SLEEVE_GRADES, index=sleeve_i)
+            new_notes = f3.text_input("Notes", value=rec["notes"] or "")
             if st.form_submit_button("Save changes"):
                 collection.change_condition(chosen, new_media, new_sleeve, new_notes)
-                flash("success", "Saved. The value was re-estimated from the saved Discogs prices.")
+                flash("success", "Saved. The value was re-estimated from the saved listings.")
                 st.rerun()
 
-        e1, e2, e3 = st.columns(3)
-        if e1.button("Refresh value", disabled=not ready or not rec["release_id"], width="stretch"):
-            try:
-                collection.revalue_record(chosen)
-                flash("success", "Value refreshed.")
-                st.rerun()
-            except (discogs.DiscogsError, MissingKeyError, ValueError) as exc:
-                st.error(f"Couldn't refresh: {exc}")
-        if e2.button("Re-match" if rec["release_id"] else "Match on Discogs", disabled=not ready, width="stretch"):
-            start_matching(chosen, rec["artist"], rec["album"], rec["catno_entered"] or "",
-                           rec["media_condition"], rec["sleeve_condition"], rec["notes"])
+        e1, e2, e3, _ = st.columns([1, 1, 1, 2])
+        if not demo:
+            if e1.button("Refresh value", disabled=not ready or not rec["release_id"], width="stretch"):
+                try:
+                    collection.revalue_record(chosen)
+                    flash("success", "Value refreshed.")
+                    st.rerun()
+                except (discogs.DiscogsError, MissingKeyError, ValueError) as exc:
+                    st.error(f"Couldn't refresh: {exc}")
+            if e2.button("Re-match" if rec["release_id"] else "Match on Discogs", disabled=not ready, width="stretch"):
+                start_matching(chosen, rec["artist"], rec["album"], rec["catno_entered"] or "",
+                               rec["media_condition"], rec["sleeve_condition"], rec["notes"])
         with e3.popover("Delete", width="stretch"):
             st.write("Remove this record from your collection?")
             if st.button("Yes, delete", type="primary", key=f"del_{chosen}"):

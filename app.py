@@ -20,4 +20,8 @@ pages = [
     st.Page("views/discover.py", title="Discover", icon=":material/explore:", url_path="discover"),
 ]
 
-st.navigation(pages).run()
+nav = st.navigation(pages)
+with st.sidebar:
+    st.caption("💿 **Vinyl Agent** values my grandfather’s record collection, watches for deals on records I want, "
+               "and recommends what to hear next.")
+nav.run()

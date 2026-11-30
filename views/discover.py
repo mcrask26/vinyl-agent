@@ -81,8 +81,8 @@ if "code" in params or "error" in params:
 # ---------- Page ----------
 
 st.title("Discover")
-st.caption("New records picked from what you own and what you stream. Nothing here is bought: "
-           "you can add things to your wishlist, and the deal finder takes it from there.")
+st.caption("New music picked from what’s already on the shelf and what I stream. Nothing here is bought: "
+           "adding a record to the wishlist lets the deal finder watch for it.")
 demo = demo_mode()
 show_flash()
 if not demo:
@@ -123,12 +123,13 @@ with tab_recs:
     sp_top = storage.get_state("spotify_top")
     b1, b2 = st.columns([1, 2], vertical_alignment="center")
     use_claude = False
-    if claude.enabled():
+    if claude.enabled() and not demo:
         use_claude = b2.toggle("Let Claude pick the five and explain why (about 1 cent each time)", value=True,
                                help="On: Claude chooses from the candidates the app found and writes each reason. "
                                     "Off: the app's built-in scoring picks them, for free.")
-    if b1.button("Find recommendations" if not saved else "Refresh recommendations", type="primary",
-                 icon=":material/auto_awesome:", disabled=bool(lastfm_missing) or not records, width="stretch"):
+    if not demo and b1.button("Find recommendations" if not saved else "Refresh recommendations", type="primary",
+                              icon=":material/auto_awesome:", disabled=bool(lastfm_missing) or not records,
+                              width="stretch"):
         bar, prog = progress_bar("Reading your collection…")
         spotify_names = [a["name"] for a in (sp_top or {}).get("artists", {}).get("medium_term", [])]
         try:

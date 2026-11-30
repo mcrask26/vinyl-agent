@@ -5,7 +5,7 @@ import streamlit as st
 
 from core import deals, grading, storage, wishlist
 from core.config import MissingKeyError, get_discogs_token, get_ebay_credentials
-from core.format import ago, money
+from core.format import ago, money, money_range
 from core.ui import claude_status, demo_mode, flash, md, show_flash
 from tools import discogs
 
@@ -73,8 +73,8 @@ def run_search(wish_ids: list):
 # ---------- Page ----------
 
 st.title("Wishlist & Deals")
-st.caption("Records you want, with current listings from eBay and Discogs. Each listing's total price (with shipping) "
-           "is compared with what that record normally goes for, and rated Great Deal, Fair or Overpriced.")
+st.caption("Records I’m looking for. The agent finds current listings on eBay and Discogs and rates each one "
+           "Great Deal, Fair or Overpriced by comparing its price, with shipping, to similar copies.")
 
 keys = key_status()
 demo = demo_mode()
@@ -90,9 +90,9 @@ if not demo:
 wishes = storage.list_wishes()
 
 top1, top2 = st.columns([3, 1], vertical_alignment="bottom")
-top1.caption(f"{len(wishes)} record(s) on your wishlist. Searching costs about 15 eBay calls and 2 Discogs calls "
-             "per record (eBay allows 5,000 a day).")
-if top2.button("Search all", icon=":material/search:", type="primary", disabled=not wishes or demo, width="stretch"):
+top1.caption(f"{len(wishes)} record{'s' if len(wishes) != 1 else ''} on the wishlist. Open one to see its listings.")
+if not demo and top2.button("Search all", icon=":material/search:", type="primary", disabled=not wishes,
+                            width="stretch"):
     run_search([w["id"] for w in wishes])
     flash("success", f"Searched {len(wishes)} record(s).")
     st.rerun()
@@ -101,7 +101,7 @@ if top2.button("Search all", icon=":material/search:", type="primary", disabled=
 
 adding = st.session_state.get("wish_adding")
 
-if not adding:
+if not adding and not demo:
     with st.expander("Add a record to your wishlist", icon=":material/add:", expanded=not wishes):
         with st.form("add_wish", border=False):
             a1, a2, a3 = st.columns(3)
@@ -130,7 +130,7 @@ if not adding:
                                                            min_condition=min_cond, notes=notes,
                                                            candidates=cands, note=note)
                     st.rerun()
-else:
+elif adding:
     def save_wish(cand):
         a = st.session_state.pop("wish_adding")
         info = None
@@ -193,22 +193,24 @@ for w in wishes:
     if w["checked_at"] is None:
         label += " · not searched yet"
     elif great:
-        label += f" · 🟢 {great} Great Deal{'s' if great != 1 else ''}"
+        label += f" · 🟢 {great} Great Deal{'s' if great != 1 else ''} that fit{'s' if great == 1 else ''}"
     else:
-        label += f" · {len(results)} listing{'s' if len(results) != 1 else ''}, no great deals"
+        label += " · no great deals right now"
+    if w["checked_at"] is not None:
+        label += f" · {len(results)} listing{'s' if len(results) != 1 else ''}"
 
-    with st.expander(md(label), expanded=great > 0 or len(wishes) <= 3):
+    with st.expander(md(label), expanded=len(wishes) == 1):
         h1, h2, h3, h4 = st.columns([0.6, 3, 1, 1], vertical_alignment="center")
         if info.get("thumb"):
             h1.image(info["thumb"], width="stretch")
-        limits = [f"max {money(w['max_price'])}" if w["max_price"] is not None else "no max price",
-                  f"min condition {grading.short(w['min_condition'])}",
-                  f"only pressing {w['catno']}" if w["catno"] else "any vinyl pressing"]
+        limits = [f"Max price: {money(w['max_price'])}" if w["max_price"] is not None else "Max price: none",
+                  f"Minimum condition: {grading.short(w['min_condition'])}",
+                  f"Pressing: {w['catno']}" if w["catno"] else "Any vinyl pressing"]
         h2.markdown(md(" · ".join(limits)))
         h2.caption(f"Last searched {ago(w['checked_at'])}"
                    + (f" · [Discogs page]({info['url']})" if info.get("url") else " · not linked to Discogs")
                    + (f" · {w['notes']}" if w["notes"] else ""))
-        if h3.button("Search now", key=f"search_{w['id']}", width="stretch", icon=":material/refresh:", disabled=demo):
+        if not demo and h3.button("Search now", key=f"search_{w['id']}", width="stretch", icon=":material/refresh:"):
             run_search([w["id"]])
             flash("success", f"Searched “{w['artist']} – {w['album']}”.")
             st.rerun()
@@ -256,30 +258,34 @@ for w in wishes:
                     "Turn off the toggle above to see them all.")
             continue
 
+        def similar(l):
+            ref = l.get("reference") or {}
+            return money_range(ref["low"], ref["high"]) if ref.get("low") is not None else ""
+
         df = pd.DataFrame([{
             "Image": l.get("image") or None,
             "Rating": RATING_LABEL[l["rating"]],
-            "Total": l.get("total"),
-            "Why": l["reason"],
-            "Warnings": "⚠️ " + " ".join(l["flags"]) if l["flags"] else "",
+            "Price": l.get("total"),
+            "Similar copies": similar(l),
             "Condition": grade_text(l),
-            "Fits you": fits_text(l, w),
-            "Source": l["source"] + (" (auction)" if l.get("auction") else ""),
-            "Shipping": money(l["shipping"]) if l.get("shipping") is not None else (l.get("shipping_note") or ""),
-            "Seller": seller_text(l),
-            "Listing": l["title"],
+            "Warnings": " ".join(l["flags"]),
+            "Listing": (l["source"] + ": " if l["source"] != "eBay" else "") + l["title"]
+                       + (" (auction)" if l.get("auction") else ""),
             "Open": l["url"],
         } for l in shown])
         st.dataframe(
-            df, hide_index=True, row_height=56,
+            df, hide_index=True, row_height=56, width="stretch",
             column_config={
                 "Image": st.column_config.ImageColumn(width="small"),
-                "Total": st.column_config.NumberColumn("Total", format="$%.2f", help="Price plus shipping"),
-                "Why": st.column_config.TextColumn(width="large"),
+                "Price": st.column_config.NumberColumn(format="$%.2f", width="small",
+                                                       help="Price plus shipping, where the seller lists shipping."),
+                "Similar copies": st.column_config.TextColumn(
+                    help="What comparable listings cost: the middle half of their prices."),
+                "Condition": st.column_config.TextColumn(width="small",
+                                                         help="Record / sleeve grade, read from the listing"),
                 "Warnings": st.column_config.TextColumn(width="medium"),
-                "Condition": st.column_config.TextColumn(help="Record / sleeve grade, read from the listing"),
                 "Listing": st.column_config.TextColumn(width="medium"),
-                "Open": st.column_config.LinkColumn(display_text="Open listing"),
+                "Open": st.column_config.LinkColumn(display_text="Open", width="small"),
             },
         )
         with st.popover("How the condition was read"):

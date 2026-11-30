@@ -66,7 +66,7 @@ c1.metric("New alerts", storage.count_new_alerts())
 c2.metric("Last check", ago(last["ran_at"]) if last else "never",
           help=f"By {last['trigger']}. Daily script last ran {ago(last_daily['ran_at']) if last_daily else 'never'}."
           if last else None)
-if c3.button("Check now", type="primary", icon=":material/search:", disabled=not wishes or demo, width="stretch",
+if not demo and c3.button("Check now", type="primary", icon=":material/search:", disabled=not wishes, width="stretch",
              help="Searches every wishlist record now (about 15 eBay calls each)."):
     bar = st.progress(0.0, text="Checking your wishlist…")
 
