@@ -6,7 +6,7 @@ import streamlit as st
 
 from core import alerts, deals, grading, storage
 from core.format import ago, money
-from core.ui import flash, md, show_flash
+from core.ui import demo_banner, demo_mode, flash, md, show_flash
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEDULE_PLIST = Path.home() / "Library/LaunchAgents/com.vinylagent.dailycheck.plist"
@@ -54,6 +54,8 @@ st.caption("Great Deals on your wishlist: a price that fits your max, a conditio
            "and nothing suspicious about the listing.")
 st.info("Vinyl Agent never buys anything. **Buy now** only opens the listing on eBay or Discogs, "
         "where you check it and pay yourself.", icon=":material/shield:")
+demo = demo_mode()
+demo_banner()
 show_flash()
 
 wishes = storage.list_wishes()
@@ -65,7 +67,7 @@ c1.metric("New alerts", storage.count_new_alerts())
 c2.metric("Last check", ago(last["ran_at"]) if last else "never",
           help=f"By {last['trigger']}. Daily script last ran {ago(last_daily['ran_at']) if last_daily else 'never'}."
           if last else None)
-if c3.button("Check now", type="primary", icon=":material/search:", disabled=not wishes, width="stretch",
+if c3.button("Check now", type="primary", icon=":material/search:", disabled=not wishes or demo, width="stretch",
              help="Searches every wishlist record now (about 15 eBay calls each)."):
     bar = st.progress(0.0, text="Checking your wishlist…")
 
@@ -87,19 +89,22 @@ if last and last["errors"]:
         for e in last["errors"]:
             st.caption(md(f"**{e['wish']}** ({e['source']}): {e['message']}"))
 
-with st.expander("Check automatically every day", icon=":material/schedule:"):
-    if SCHEDULE_PLIST.exists():
-        st.success("The daily check is **on**.")
-    else:
-        st.write("The daily check is **off**.")
-    st.markdown("Paste one of these into **Terminal**. If your Mac is asleep at that time, it runs when it wakes up, "
-                "and you get a notification when it finds new Great Deals.")
-    st.code(f'cd "{ROOT}"\nbash scripts/schedule_daily_check.sh on 9:00', language="bash")
-    st.caption("Turn it off:")
-    st.code(f'cd "{ROOT}"\nbash scripts/schedule_daily_check.sh off', language="bash")
-    st.caption("Run one check by hand: `.venv/bin/python scripts/check_deals.py`. "
-               "Results of daily runs are logged in data/daily_check.log. Auctions only alert in their last "
-               f"{deals.AUCTION_ALERT_HOURS} hours, since early bids are always low.")
+if demo:
+    st.caption(":material/schedule: On my own computer the agent checks the wishlist by itself every morning at 9:00.")
+else:
+    with st.expander("Check automatically every day", icon=":material/schedule:"):
+        if SCHEDULE_PLIST.exists():
+            st.success("The daily check is **on**.")
+        else:
+            st.write("The daily check is **off**.")
+        st.markdown("Paste one of these into **Terminal**. If your Mac is asleep at that time, it runs when it wakes up, "
+                    "and you get a notification when it finds new Great Deals.")
+        st.code(f'cd "{ROOT}"\nbash scripts/schedule_daily_check.sh on 9:00', language="bash")
+        st.caption("Turn it off:")
+        st.code(f'cd "{ROOT}"\nbash scripts/schedule_daily_check.sh off', language="bash")
+        st.caption("Run one check by hand: `.venv/bin/python scripts/check_deals.py`. "
+                   "Results of daily runs are logged in data/daily_check.log. Auctions only alert in their last "
+                   f"{deals.AUCTION_ALERT_HOURS} hours, since early bids are always low.")
 
 st.divider()
 

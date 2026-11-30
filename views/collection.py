@@ -9,7 +9,7 @@ import streamlit as st
 from core import collection, grading, storage, valuation
 from core.config import MissingKeyError, get_discogs_token, show_collection_total
 from core.format import ago, condition, money, money_range, pressing
-from core.ui import flash, md, show_flash
+from core.ui import demo_banner, demo_mode, flash, md, show_flash
 from tools import discogs, ebay
 
 ACCENT = "#B4441C"  # matches primaryColor in .streamlit/config.toml
@@ -65,7 +65,9 @@ st.title("My Collection")
 st.caption("Each record is matched to its exact pressing on Discogs. Values come from Discogs's sale-based prices when your account has them, otherwise from current eBay listings.")
 
 ready, key_problem = discogs_ready()
-if not ready:
+demo = demo_mode()
+demo_banner()
+if not ready and not demo:
     st.warning(key_problem, icon=":material/key:")
 
 show_flash()

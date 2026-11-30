@@ -6,7 +6,7 @@ import streamlit as st
 from core import deals, grading, storage, wishlist
 from core.config import MissingKeyError, get_discogs_token, get_ebay_credentials
 from core.format import ago, money
-from core.ui import claude_status, flash, md, show_flash
+from core.ui import claude_status, demo_banner, demo_mode, flash, md, show_flash
 from tools import discogs
 
 RATING_LABEL = {deals.GREAT: "🟢 Great Deal", deals.FAIR: "🟡 Fair", deals.OVER: "🔴 Overpriced",
@@ -77,19 +77,23 @@ st.caption("Records you want, with current listings from eBay and Discogs. Each 
            "is compared with what that record normally goes for, and rated Great Deal, Fair or Overpriced.")
 
 keys = key_status()
-if keys["discogs"]:
-    st.warning(keys["discogs"], icon=":material/key:")
-if keys["ebay"]:
-    st.info(keys["ebay"], icon=":material/storefront:")
+demo = demo_mode()
+demo_banner()
+if not demo:
+    if keys["discogs"]:
+        st.warning(keys["discogs"], icon=":material/key:")
+    if keys["ebay"]:
+        st.info(keys["ebay"], icon=":material/storefront:")
 show_flash()
-claude_status()
+if not demo:
+    claude_status()
 
 wishes = storage.list_wishes()
 
 top1, top2 = st.columns([3, 1], vertical_alignment="bottom")
 top1.caption(f"{len(wishes)} record(s) on your wishlist. Searching costs about 15 eBay calls and 2 Discogs calls "
              "per record (eBay allows 5,000 a day).")
-if top2.button("Search all", icon=":material/search:", type="primary", disabled=not wishes, width="stretch"):
+if top2.button("Search all", icon=":material/search:", type="primary", disabled=not wishes or demo, width="stretch"):
     run_search([w["id"] for w in wishes])
     flash("success", f"Searched {len(wishes)} record(s).")
     st.rerun()
@@ -205,7 +209,7 @@ for w in wishes:
         h2.caption(f"Last searched {ago(w['checked_at'])}"
                    + (f" · [Discogs page]({info['url']})" if info.get("url") else " · not linked to Discogs")
                    + (f" · {w['notes']}" if w["notes"] else ""))
-        if h3.button("Search now", key=f"search_{w['id']}", width="stretch", icon=":material/refresh:"):
+        if h3.button("Search now", key=f"search_{w['id']}", width="stretch", icon=":material/refresh:", disabled=demo):
             run_search([w["id"]])
             flash("success", f"Searched “{w['artist']} – {w['album']}”.")
             st.rerun()
@@ -239,7 +243,7 @@ for w in wishes:
 
         # The Discogs row is a summary (cheapest copy, any condition), so the toggle never hides it.
         shown = [l for l in results if l["meets"] or l["source"] == "Discogs"] if only_fits else results
-        if not any(l["source"] == "eBay" for l in results) and keys["ebay"]:
+        if not any(l["source"] == "eBay" for l in results) and keys["ebay"] and not demo:
             st.info(md("Right now only **Discogs** is searched, and its API only gives the cheapest copy "
                        "(in any condition) and how many are for sale, not each listing. Click **Open listing** "
                        "to browse them all on Discogs. To get individual listings with Great Deal / Fair / "

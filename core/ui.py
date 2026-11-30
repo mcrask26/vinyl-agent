@@ -31,3 +31,25 @@ def claude_status() -> None:
         f"{used['calls']} request{'s' if used['calls'] != 1 else ''}, about ${used['cost']:.2f} spent so far" \
         if used["cost"] >= 0.005 else f"{used['calls']} request{'s' if used['calls'] != 1 else ''}, under 1 cent spent so far"
     st.caption(md(f":material/smart_toy: Claude is on · {spent}"))
+
+
+def demo_mode() -> bool:
+    """True on a copy of the app with no Discogs key, such as the public website.
+
+    The app is built around one person's collection, so a visitor isn't asked to set up keys:
+    they see a read-only showcase of the results already saved.
+    """
+    from core.config import MissingKeyError, get_discogs_token
+
+    try:
+        get_discogs_token()
+        return False
+    except MissingKeyError:
+        return True
+
+
+def demo_banner() -> None:
+    if demo_mode():
+        st.info("**This is a read-only demo of my Vinyl Agent.** It’s built around my own record collection, "
+                "so it shows what the agent has already found for me. Searching for new data runs on my own "
+                "computer, where my accounts are connected.", icon=":material/album:")
