@@ -407,24 +407,24 @@ with st.container(border=True):
                 st.warning(value_note(rec))
 
             songs = rel.get("tracklist") or []
-            b1, b2, b3, b4 = st.columns([1, 1.3, 1, 1.2])
+            buttons = st.container(horizontal=True, gap="small")
             if songs:
-                with b1.popover(f"Songs ({len(songs)})", icon=":material/queue_music:", width="stretch"):
+                with buttons.popover(f"Songs ({len(songs)})", icon=":material/queue_music:", width="content"):
                     st.markdown(f"**{title_of(rec)}**")
                     for t in songs:
                         line = f"{t['position']}  {t['title']}" if t.get("position") else t["title"]
                         st.markdown(md(line + (f"  ·  {t['duration']}" if t.get("duration") else "")))
             if v.get("source") == "ebay" and v.get("listings"):
-                with b2.popover(f"eBay listings ({len(v['listings'])})", icon=":material/sell:", width="stretch"):
+                with buttons.popover(f"eBay listings ({len(v['listings'])})", icon=":material/sell:", width="content"):
                     st.caption("Fixed-price listings found for this record, with the grade read from each. "
                                "Auctions, bootlegs and listings that describe damage are left out.")
                     for l in sorted(v["listings"], key=lambda l: l["price"])[:25]:
                         st.caption(md(f"{money(l['price'])} · {grading.short(l['grade']) if l['grade'] else 'grade unknown'}"
                                       f" · [{l['title']}]({l['url']})"))
             if rel.get("url"):
-                b3.link_button("Discogs", rel["url"], icon=":material/open_in_new:", width="stretch")
-            b4.link_button("Spotify" if rel.get("spotify") else "Find on Spotify", spotify_url(rec),
-                           icon=":material/headphones:", width="stretch")
+                buttons.link_button("Discogs", rel["url"], icon=":material/open_in_new:", width="content")
+            buttons.link_button("Spotify" if rel.get("spotify") else "Find on Spotify", spotify_url(rec),
+                           icon=":material/headphones:", width="content")
             if rec.get("suggestions"):
                 with st.popover("Price by condition"):
                     st.table(pd.DataFrame(
