@@ -356,7 +356,7 @@ st.dataframe(
 
 # ----- Edit one record -----
 
-st.subheader("Edit a record")
+st.subheader("Record details")
 by_id = {r["id"]: r for r in records}
 chosen = st.selectbox("Record", list(by_id), format_func=lambda i: title_of(by_id[i]), label_visibility="collapsed")
 rec = by_id[chosen]
@@ -373,6 +373,13 @@ with st.container(border=True):
             st.caption(pressing(rel))
             if rel.get("genres") or rel.get("styles"):
                 st.caption(" · ".join(rel.get("genres", []) + rel.get("styles", [])))
+            songs = rel.get("tracklist") or []
+            if songs:
+                with st.popover(f"Songs ({len(songs)})", icon=":material/queue_music:"):
+                    st.markdown(f"**{title_of(rec)}**")
+                    for t in songs:
+                        line = f"{t['position']}  {t['title']}" if t.get("position") else t["title"]
+                        st.markdown(md(line + (f"  ·  {t['duration']}" if t.get("duration") else "")))
             if v.get("status") == valuation.OK:
                 st.markdown(md(f"Typical **{money(v['typical'], v['currency'])}** · "
                                f"range {money_range(v['low'], v['high'], v['currency'])}"))

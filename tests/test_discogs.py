@@ -154,3 +154,16 @@ def test_title_beats_popularity_when_album_named():
     concert = dict(base, master_id=3, album="Concert", have=9000)
     in_concert = dict(base, master_id=4, album="The Beach Boys In Concert", have=5000)
     assert discogs.rank_candidates([concert, in_concert], "In Concert")[0]["master_id"] == 4
+
+
+def test_tracklist_skips_side_headings():
+    items = [{"type_": "heading", "title": "Side One", "position": ""},
+             {"type_": "track", "title": "Rhiannon ", "position": "A1", "duration": "4:11"},
+             {"type_": "index", "title": "Abbey Road Medley", "position": "B5",
+              "sub_tracks": [{"type_": "track", "title": "Golden Slumbers"}]},
+             {"type_": "track", "title": "", "position": "B6"}]
+    assert discogs.parse_tracklist(items) == [
+        {"position": "A1", "title": "Rhiannon", "duration": "4:11"},
+        {"position": "B5", "title": "Abbey Road Medley", "duration": ""}]
+    assert discogs.parse_tracklist(None) == []
+    assert discogs.parse_release(load_fixture("discogs_release.json"))["tracklist"] == []

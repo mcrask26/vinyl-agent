@@ -48,16 +48,31 @@ def get_currency() -> str:
     return (_setting("DISCOGS_CURRENCY") or "USD").upper()
 
 
+def _seed_fingerprint() -> str:
+    st = SEED_DB.stat()
+    return f"{st.st_size}:{int(st.st_mtime)}"
+
+
 def db_path() -> Path:
-    """Where the app's data is saved. VINYL_DB_PATH overrides it (the tests use this)."""
+    """Where the app's data is saved. VINYL_DB_PATH overrides it (the tests use this).
+
+    A fresh copy of the app starts from the sample collection. A copy with no Discogs key (the
+    public demo website) is only ever a copy of that sample, so it also reloads it whenever a
+    newer sample is uploaded. A copy with a key (your own computer) never has its data replaced.
+    """
     override = os.getenv("VINYL_DB_PATH", "").strip()
     if override:
         return Path(override)
     path = DATA_DIR / "vinyl_agent.db"
-    if not path.exists() and SEED_DB.exists():
-        # First run of a fresh copy (for example the hosted demo): start from the sample collection.
+    if not SEED_DB.exists():
+        return path
+    marker = DATA_DIR / ".seed_version"
+    demo = not _setting("DISCOGS_TOKEN")
+    current = marker.read_text().strip() if marker.exists() else None
+    if not path.exists() or (demo and current != _seed_fingerprint()):
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SEED_DB, path)
+        marker.write_text(_seed_fingerprint())
     return path
 
 

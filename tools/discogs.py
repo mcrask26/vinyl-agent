@@ -285,6 +285,21 @@ def vinyl_versions(master_id: int, pages: int = 2) -> list:
 
 # ---------- Release details ----------
 
+def parse_tracklist(items) -> list:
+    """Songs on a release: [{"position": "A1", "title": ..., "duration": "3:45"}], in order.
+
+    Side headings ("Side One") are skipped; a medley or suite listed as an "index" track
+    counts as one song under its own title.
+    """
+    out = []
+    for t in items or []:
+        if t.get("type_", "track") not in ("track", "index") or not t.get("title"):
+            continue
+        out.append({"position": (t.get("position") or "").strip(), "title": t["title"].strip(),
+                    "duration": (t.get("duration") or "").strip()})
+    return out
+
+
 def parse_release(payload: dict) -> dict:
     images = payload.get("images") or []
     primary = next((i for i in images if i.get("type") == "primary"), images[0] if images else {})
@@ -318,6 +333,7 @@ def parse_release(payload: dict) -> dict:
         "want": (payload.get("community") or {}).get("want", 0),
         "num_for_sale": payload.get("num_for_sale"),
         "lowest_price": float(lowest) if lowest is not None else None,
+        "tracklist": parse_tracklist(payload.get("tracklist")),
     }
 
 
