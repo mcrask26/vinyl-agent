@@ -123,11 +123,13 @@ def _reading_key(listing: dict) -> str:
     return f"claude:listing:{listing.get('listing_id')}:{hashlib.sha1(text.encode()).hexdigest()[:12]}"
 
 
-def claude_readings(wish: dict, listings: list, errors: list) -> dict:
+def claude_readings(wish: dict, listings: list, errors: list, ask: bool = True) -> dict:
     """{listing_id: Claude's reading} for the eBay listings, or {} when Claude is off.
 
-    Readings are saved, so a listing seen before costs nothing. A Claude problem is added to
-    `errors` as a note and the search carries on with the rule-based grades.
+    Readings are saved, so a listing seen before costs nothing. ask=False (the daily check's
+    default) uses only saved readings and never calls Claude, so it spends no credit but
+    doesn't throw away what Claude already read. A Claude problem is added to `errors` as a
+    note and the search carries on with the rule-based grades.
     """
     if not claude.enabled():
         return {}
@@ -138,7 +140,7 @@ def claude_readings(wish: dict, listings: list, errors: list) -> dict:
             out[l["listing_id"]] = saved
         else:
             unread.append(l)
-    if unread:
+    if unread and ask:
         fresh, problem = claude.read_listings(wish["artist"], wish["album"], unread)
         for l in unread:
             if fresh and l["listing_id"] in fresh:
@@ -155,7 +157,7 @@ def search_wish(wish_id: int, use_claude: bool = True) -> dict:
     wish = storage.get_wish(wish_id)
     errors = []
     listings = _ebay_listings(wish, errors)
-    readings = claude_readings(wish, listings, errors) if use_claude else {}
+    readings = claude_readings(wish, listings, errors, ask=use_claude)
     row = _discogs_row(wish, errors)
     if row:
         listings.append(row)

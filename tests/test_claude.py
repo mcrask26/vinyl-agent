@@ -113,8 +113,10 @@ def test_search_uses_claude_once_per_listing(fake_claude, monkeypatch):
     assert any("Claude noticed" in f for f in results["id2"]["flags"]) and results["id2"]["suspicious"]
     wishlist.search_wish(wid)                      # same listings again: answered from the saved readings
     assert len(calls) == 1
-    wishlist.search_wish(wid, use_claude=False)    # the daily check's default
-    assert len(calls) == 1
+    again = {l["listing_id"]: l for l in wishlist.search_wish(wid, use_claude=False)["results"]}  # daily check
+    assert len(calls) == 1                         # no new request...
+    assert again["id1"]["read_by"] == "Claude"     # ...but Claude's saved readings are kept
+    assert any("Claude noticed" in f for f in again["id2"]["flags"])
 
 
 def test_claude_problem_keeps_the_search_working(fake_claude, monkeypatch):
