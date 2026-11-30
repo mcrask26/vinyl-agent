@@ -116,3 +116,24 @@ def top_items(token: dict) -> dict:
         out["tracks"][rng] = [parse_track(t) for t in
                               _get("/me/top/tracks", token, {"time_range": rng, "limit": 50}).get("items") or []]
     return out
+
+
+def search_link(artist: str, album: str) -> str:
+    """A Spotify search page for this album. Works without logging in; used when there's no exact match."""
+    from urllib.parse import quote
+    return "https://open.spotify.com/search/" + quote(f"{artist} {album}".strip())
+
+
+def find_album(token: dict, artist: str, album: str) -> str:
+    """The Spotify link of this album, or "" if Spotify has no album by this artist with this title."""
+    from core.names import album_matches, norm_artist
+    want = norm_artist(artist)
+    for q in (f'album:"{album}" artist:"{artist}"', f"{artist} {album}"):
+        items = (_get("/search", token, {"q": q, "type": "album", "limit": 10}).get("albums") or {}).get("items") or []
+        for a in items:
+            if not a:
+                continue
+            names = [norm_artist(x.get("name", "")) for x in a.get("artists") or []]
+            if want in names and album_matches(a.get("name", ""), album):
+                return (a.get("external_urls") or {}).get("spotify", "")
+    return ""

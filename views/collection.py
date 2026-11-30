@@ -10,7 +10,7 @@ from core import collection, grading, storage, valuation
 from core.config import MissingKeyError, get_discogs_token, show_collection_total
 from core.format import ago, condition, money, money_range, pressing
 from core.ui import demo_mode, flash, md, show_flash
-from tools import discogs, ebay
+from tools import discogs, ebay, spotify
 
 ACCENT = "#B4441C"  # matches primaryColor in .streamlit/config.toml
 
@@ -46,6 +46,11 @@ def title_of(rec: dict) -> str:
     rel = rec.get("release") or {}
     year = rel.get("year")
     return f"{rec['artist']} – {rec['album']}" + (f" ({year})" if year else "")
+
+
+def spotify_url(rec: dict) -> str:
+    """The album on Spotify if we found it, otherwise a Spotify search for it."""
+    return (rec.get("release") or {}).get("spotify") or spotify.search_link(rec["artist"], rec["album"])
 
 
 def short_pressing(rel: dict) -> str:
@@ -340,6 +345,7 @@ for rec in records:
         "Songs": len(rel.get("tracklist") or []) or None,
         "Pressing": short_pressing(rel) if rec["release_id"] else "Not matched",
         "Discogs": rel.get("url"),
+        "Spotify": spotify_url(rec),
     }
     if any_graded:
         row["Condition"] = condition(rec["media_condition"], rec["sleeve_condition"])
@@ -366,6 +372,8 @@ st.dataframe(
         "Pressing": st.column_config.TextColumn(help="Label, catalog number and country of this exact pressing."),
         "Condition": st.column_config.TextColumn(help="Record / sleeve grade"),
         "Discogs": st.column_config.LinkColumn(display_text="Open", width="small"),
+        "Spotify": st.column_config.LinkColumn(display_text="Listen", width="small",
+                                               help="Opens the album on Spotify (a Spotify search if it isn't there)."),
     },
 )
 
@@ -399,7 +407,7 @@ with st.container(border=True):
                 st.warning(value_note(rec))
 
             songs = rel.get("tracklist") or []
-            b1, b2, b3, _ = st.columns([1, 1.3, 1, 1.2])
+            b1, b2, b3, b4 = st.columns([1, 1.3, 1, 1.2])
             if songs:
                 with b1.popover(f"Songs ({len(songs)})", icon=":material/queue_music:", width="stretch"):
                     st.markdown(f"**{title_of(rec)}**")
@@ -415,6 +423,8 @@ with st.container(border=True):
                                       f" · [{l['title']}]({l['url']})"))
             if rel.get("url"):
                 b3.link_button("Discogs", rel["url"], icon=":material/open_in_new:", width="stretch")
+            b4.link_button("Spotify" if rel.get("spotify") else "Find on Spotify", spotify_url(rec),
+                           icon=":material/headphones:", width="stretch")
             if rec.get("suggestions"):
                 with st.popover("Price by condition"):
                     st.table(pd.DataFrame(

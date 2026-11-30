@@ -167,3 +167,15 @@ def test_tracklist_skips_side_headings():
         {"position": "B5", "title": "Abbey Road Medley", "duration": ""}]
     assert discogs.parse_tracklist(None) == []
     assert discogs.parse_release(load_fixture("discogs_release.json"))["tracklist"] == []
+
+
+def test_spotify_search_link_and_album_match(monkeypatch):
+    from tools import spotify
+    assert spotify.search_link("The Band", "Stage Fright") == "https://open.spotify.com/search/The%20Band%20Stage%20Fright"
+    albums = {"albums": {"items": [
+        {"name": "Stage Fright (Remastered)", "artists": [{"name": "Someone Else"}], "external_urls": {"spotify": "x"}},
+        {"name": "Stage Fright (Remastered)", "artists": [{"name": "The Band"}], "external_urls": {"spotify": "right"}},
+    ]}}
+    monkeypatch.setattr(spotify, "_get", lambda path, token, params=None: albums)
+    assert spotify.find_album({}, "Band", "Stage Fright") == "right"
+    assert spotify.find_album({}, "The Band", "Music from Big Pink") == ""
