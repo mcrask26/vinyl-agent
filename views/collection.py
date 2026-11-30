@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from core import collection, grading, storage, valuation
-from core.config import MissingKeyError, get_discogs_token
+from core.config import MissingKeyError, get_discogs_token, show_collection_total
 from core.format import ago, condition, money, money_range, pressing
 from core.ui import flash, md, show_flash
 from tools import discogs, ebay
@@ -92,11 +92,15 @@ elif prices_locked:
 # ----- Summary + refresh -----
 
 last_valued = max((r["valued_at"] for r in records if r["valued_at"]), default=None)
-c1, c2, c3, c4 = st.columns([1.3, 1, 1, 1])
-c1.metric("Total collection value", money(summary["total_typical"], cur) if summary["valued"] else "Unknown",
-          help="Sum of the typical value of every valued record. Records without a value aren't counted.")
-c1.caption(md(f"Range {money_range(summary['total_low'], summary['total_high'], cur)}") if summary["valued"] else
-           "No valued records yet.")
+show_total = show_collection_total()
+if show_total:
+    c1, c2, c3, c4 = st.columns([1.3, 1, 1, 1])
+    c1.metric("Total collection value", money(summary["total_typical"], cur) if summary["valued"] else "Unknown",
+              help="Sum of the typical value of every valued record. Records without a value aren't counted.")
+    c1.caption(md(f"Range {money_range(summary['total_low'], summary['total_high'], cur)}") if summary["valued"] else
+               "No valued records yet.")
+else:  # each record keeps its own value; the collection's total isn't shown (SHOW_COLLECTION_TOTAL=1 to show it)
+    c2, c3, c4 = st.columns([1, 1, 1])
 c2.metric("Records", summary["count"])
 c2.caption(f"{summary['valued']} valued · {summary['unvalued']} without a value"
            + (f" · {summary['low_confidence']} low confidence" if summary.get("low_confidence") else ""))
@@ -137,7 +141,10 @@ if refresh:
 # ----- Most valuable + chart -----
 
 top = valuation.most_valuable(records)
-left, right = st.columns([1.3, 1], gap="large")
+if show_total:
+    left, right = st.columns([1.3, 1], gap="large")
+else:
+    left, right = st.container(), None
 with left:
     st.subheader("Most valuable")
     if not top:
@@ -152,29 +159,30 @@ with left:
                 st.markdown(md(f"**{money(rec['value']['typical'], rec['value']['currency'])}**"))
                 st.caption(f"{rec['artist']} – {rec['album']} · {grading.short(rec['media_condition'])}")
 
-with right:
-    st.subheader("Value over time")
-    snaps = storage.list_snapshots()
-    if not snaps:
-        st.info("The chart starts once your records have values." if prices_locked else
-                "Each “Refresh values” saves a snapshot. Refresh to start the chart.")
-    else:
-        df = pd.DataFrame(snaps)
-        df["when"] = pd.to_datetime(df["taken_at"]).dt.tz_convert(None)
-        df["range"] = [money_range(lo, hi, c) for lo, hi, c in zip(df.total_low, df.total_high, df.currency)]
-        df["typical"] = [money(v, c) for v, c in zip(df.total_typical, df.currency)]
-        base = alt.Chart(df).encode(x=alt.X("when:T", title=None))
-        tooltip = [alt.Tooltip("when:T", title="Date", format="%b %d, %Y %H:%M"),
-                   alt.Tooltip("typical:N", title="Typical"), alt.Tooltip("range:N", title="Range"),
-                   alt.Tooltip("valued_count:Q", title="Records valued")]
-        band = base.mark_area(opacity=0.15, color=ACCENT).encode(
-            y=alt.Y("total_low:Q", title=f"Collection value ({cur})", scale=alt.Scale(zero=False)),
-            y2="total_high:Q")
-        line = base.mark_line(color=ACCENT, strokeWidth=2).encode(y="total_typical:Q")
-        points = base.mark_point(color=ACCENT, filled=True, size=70).encode(y="total_typical:Q", tooltip=tooltip)
-        st.altair_chart((band + line + points).properties(height=230), use_container_width=True)
-        st.caption("Line: typical value. Shaded band: low to high range."
-                   + (" Refresh again on another day to see a trend." if len(snaps) == 1 else ""))
+if right is not None:
+    with right:
+        st.subheader("Value over time")
+        snaps = storage.list_snapshots()
+        if not snaps:
+            st.info("The chart starts once your records have values." if prices_locked else
+                    "Each “Refresh values” saves a snapshot. Refresh to start the chart.")
+        else:
+            df = pd.DataFrame(snaps)
+            df["when"] = pd.to_datetime(df["taken_at"]).dt.tz_convert(None)
+            df["range"] = [money_range(lo, hi, c) for lo, hi, c in zip(df.total_low, df.total_high, df.currency)]
+            df["typical"] = [money(v, c) for v, c in zip(df.total_typical, df.currency)]
+            base = alt.Chart(df).encode(x=alt.X("when:T", title=None))
+            tooltip = [alt.Tooltip("when:T", title="Date", format="%b %d, %Y %H:%M"),
+                       alt.Tooltip("typical:N", title="Typical"), alt.Tooltip("range:N", title="Range"),
+                       alt.Tooltip("valued_count:Q", title="Records valued")]
+            band = base.mark_area(opacity=0.15, color=ACCENT).encode(
+                y=alt.Y("total_low:Q", title=f"Collection value ({cur})", scale=alt.Scale(zero=False)),
+                y2="total_high:Q")
+            line = base.mark_line(color=ACCENT, strokeWidth=2).encode(y="total_typical:Q")
+            points = base.mark_point(color=ACCENT, filled=True, size=70).encode(y="total_typical:Q", tooltip=tooltip)
+            st.altair_chart((band + line + points).properties(height=230), use_container_width=True)
+            st.caption("Line: typical value. Shaded band: low to high range."
+                       + (" Refresh again on another day to see a trend." if len(snaps) == 1 else ""))
 
 st.divider()
 

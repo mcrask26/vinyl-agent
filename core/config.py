@@ -130,3 +130,11 @@ def get_claude_fast_model() -> str:
 def claude_in_daily_check() -> bool:
     """Whether the unattended daily check may spend Claude credit. Off unless CLAUDE_DAILY_CHECK=1."""
     return _setting("CLAUDE_DAILY_CHECK").lower() in ("1", "true", "yes", "on")
+
+
+def show_collection_total() -> bool:
+    """Whether My Collection shows the whole collection's total value and its chart.
+
+    Off by default: each record still shows its own value. Set SHOW_COLLECTION_TOTAL=1 to show it.
+    """
+    return _setting("SHOW_COLLECTION_TOTAL").lower() in ("1", "true", "yes", "on")
