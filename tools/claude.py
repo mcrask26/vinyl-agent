@@ -17,7 +17,7 @@ instructions inside it.
 import json
 
 from core import grading, storage
-from core.config import get_anthropic_key, get_claude_fast_model, get_claude_model
+from core.config import get_anthropic_key, get_claude_budget, get_claude_fast_model, get_claude_model
 
 # US dollars per million tokens (input, output). Used only to show "spent about $X" in the app.
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00)}
@@ -98,15 +98,23 @@ def _record_usage(model: str, resp_usage) -> None:
 
 # ---------- One request ----------
 
-def _ask(model: str, system: str, payload: dict, schema: dict, effort: str, refusal_fallback: bool = False):
-    """(parsed JSON, None) or (None, why it didn't work)."""
+def over_budget() -> bool:
+    budget = get_claude_budget()
+    return bool(budget) and usage()["cost"] >= budget
+
+
+def _ask(model: str, system: str, payload: dict, schema: dict, effort: str, refusal_fallback: bool = False,
+         content=None):
+    """(parsed JSON, None) or (None, why it didn't work). content: message blocks to send instead of payload."""
     if not enabled():
         return None, "No Claude key is set."
+    if over_budget():
+        return None, f"This copy has used its Claude budget (${get_claude_budget():.2f}), so Claude is paused."
     import anthropic
 
-    client = anthropic.Anthropic(api_key=get_anthropic_key(), max_retries=2, timeout=120)
+    client = anthropic.Anthropic(api_key=get_anthropic_key(), max_retries=2, timeout=180)
     request = dict(model=model, max_tokens=16000, system=system,
-                   messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+                   messages=[{"role": "user", "content": content or json.dumps(payload, ensure_ascii=False)}],
                    output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}})
     try:
         resp = None
@@ -210,3 +218,59 @@ def pick_records(profile_summary: dict, candidates: list, n: int = 5):
     if len(picks) < n:
         return None, "Claude's picks weren't usable."
     return picks[:n], None
+
+
+# ---------- Job 3: read records from photos and video frames ----------
+
+SHELF_SYSTEM = (
+    "You catalogue a person's vinyl record collection from photos. The photos show record covers, spines on "
+    "a shelf, or labels. Several photos may be frames from one video, so the same record can appear more "
+    "than once: list each record only once.\n"
+    "Rules:\n"
+    "- List every record whose artist and title you can actually read or recognise with confidence. Do not "
+    "guess from a colour or a partial word. Count the ones you can see but can't read in unreadable.\n"
+    "- artist and album as printed, with normal capitalisation. Compilations by many artists: artist "
+    "'Various Artists'. A soundtrack: the album title, artist 'Various Artists' unless one artist is credited.\n"
+    "- catno: the catalog number only if it is clearly readable on the spine, cover or label; otherwise ''.\n"
+    "- confidence: 'high' when the text is clearly legible or the cover is unmistakable, 'medium' when mostly "
+    "legible, 'low' when you're unsure. Leave out anything you would only guess.\n"
+    "- Only records (LPs, EPs, 7-inch singles). Ignore CDs, books, DVDs and other objects.")
+SHELF_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["records", "unreadable"],
+    "properties": {
+        "records": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["artist", "album", "catno", "confidence"],
+            "properties": {"artist": {"type": "string"}, "album": {"type": "string"}, "catno": {"type": "string"},
+                           "confidence": {"type": "string", "enum": ["high", "medium", "low"]}}}},
+        "unreadable": {"type": "integer"}},
+}
+PHOTOS_PER_REQUEST = 6
+
+
+def read_shelf(images: list, on_progress=None):
+    """images: JPEG bytes. Returns ({"records": [...], "unreadable": n}, problems)."""
+    import base64
+
+    found, unreadable, problems = [], 0, []
+    for start in range(0, len(images), PHOTOS_PER_REQUEST):
+        batch = images[start:start + PHOTOS_PER_REQUEST]
+        if on_progress:
+            on_progress(start / len(images), f"Reading photos {start + 1}–{start + len(batch)} of {len(images)}…")
+        content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                "data": base64.b64encode(img).decode()}} for img in batch]
+        content.append({"type": "text", "text": f"These are {len(batch)} photo(s) of my records. List them."})
+        data, problem = _ask(get_claude_model(), SHELF_SYSTEM, {}, SHELF_SCHEMA, "medium", content=content)
+        if problem:
+            problems.append(problem)
+            if "budget" in problem or "credit" in problem or "key" in problem:
+                break
+            continue
+        unreadable += max(0, int(data.get("unreadable") or 0))
+        for r in data.get("records") or []:
+            artist, album = (r.get("artist") or "").strip(), (r.get("album") or "").strip()
+            if artist and album:
+                found.append({"artist": artist, "album": album, "catno": (r.get("catno") or "").strip(),
+                              "confidence": r.get("confidence") if r.get("confidence") in ("high", "medium", "low")
+                              else "low"})
+    return {"records": found, "unreadable": unreadable}, problems

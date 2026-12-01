@@ -1,6 +1,7 @@
-"""Adds many records at once from a CSV list (columns: artist, album; optional: catno, check).
+"""Adds many records at once: from a CSV list (columns: artist, album; optional: catno), or from the
+records Claude read in photos and videos (the Add records page).
 
-    .venv/bin/python scripts/import_list.py shelf_import.csv
+    .venv/bin/python -m core.importer shelf_import.csv
 
 For each record: adds it to My Collection, finds it on Discogs, and links it to the most-owned
 US vinyl pressing of that album (or the most-owned overall if there's no US one). The pressing is a best guess (a photo or list can't tell an original
@@ -14,30 +15,29 @@ Respects Discogs's rate limit (about 5 calls per record, ~55 calls a minute).
 import csv
 import sys
 import time
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from core import collection, storage
+from core.config import MissingKeyError
+from core.names import album_matches, norm_artist
+from tools import discogs
 
-from core import collection, storage  # noqa: E402
-from core.config import MissingKeyError  # noqa: E402
-from core.names import album_matches, norm_artist  # noqa: E402
-from tools import discogs  # noqa: E402
-
-AUTO_NOTE = "Pressing picked automatically from your shelf video: please check it."
+AUTO_NOTE = "Pressing picked automatically from a photo or video: please check it."
 DISCOGS_ARTIST = {"various artists": "Various", "original broadway cast": "Various"}
 PREFERRED_COUNTRY = "US"  # an inherited American collection: most copies were bought in the US
 
 
 def pick(cands: list) -> dict:
-    """Most-owned US pressing if there is one among the matches, else the most-owned overall."""
-    return next((c for c in cands if c.get("country") == PREFERRED_COUNTRY), cands[0])
+    """The pressing with the catalog number that was read, if any; else the most-owned US pressing
+    among the matches, else the most-owned overall."""
+    return next((c for c in cands if c.get("catno_match")), None) or \
+        next((c for c in cands if c.get("country") == PREFERRED_COUNTRY), cands[0])
 
 
 def already_owned(artist: str, album: str, records: list) -> bool:
     return any(norm_artist(r["artist"]) == norm_artist(artist) and album_matches(r["album"], album) for r in records)
 
 
-def import_rows(rows: list, log=print) -> dict:
+def import_rows(rows: list, log=print, on_progress=None) -> dict:
     added, skipped, unmatched, failed = 0, 0, [], []
     prices_locked = False
     records = storage.list_records()
@@ -75,6 +75,8 @@ def import_rows(rows: list, log=print) -> dict:
         added += 1
         records.append({"artist": artist, "album": album})
         mins = (time.time() - start) / 60
+        if on_progress:
+            on_progress(i / len(rows), f"{i} of {len(rows)}: {artist} – {album}")
         log(f"[{i}/{len(rows)}] {artist} – {album} {status}  ({mins:.1f} min)")
     return {"added": added, "skipped": skipped, "unmatched": unmatched, "failed": failed}
 

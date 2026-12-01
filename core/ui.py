@@ -30,6 +30,10 @@ def claude_status() -> None:
     spent = "nothing spent yet" if not used["calls"] else \
         f"{used['calls']} request{'s' if used['calls'] != 1 else ''}, about ${used['cost']:.2f} spent so far" \
         if used["cost"] >= 0.005 else f"{used['calls']} request{'s' if used['calls'] != 1 else ''}, under 1 cent spent so far"
+    from core.config import get_claude_budget
+    budget = get_claude_budget()
+    if budget:
+        spent += f" of a ${budget:.2f} budget"
     st.caption(md(f":material/smart_toy: Claude is on · {spent}"))
 
 

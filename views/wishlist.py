@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from core import deals, grading, storage, wishlist
-from core.config import MissingKeyError, get_discogs_token, get_ebay_credentials
+from core.config import MissingKeyError, get_discogs_token, get_ebay_credentials, is_friend_edition
 from core.format import ago, money, money_range
 from core.ui import claude_status, demo_mode, flash, md, show_flash
 from tools import discogs
@@ -73,7 +73,7 @@ def run_search(wish_ids: list):
 # ---------- Page ----------
 
 st.title("Wishlist & Deals")
-st.caption("Records I’m looking for. The agent finds current listings on eBay and Discogs and rates each one "
+st.caption(("Records you’re looking for." if is_friend_edition() else "Records I’m looking for.") + " The agent finds current listings on eBay and Discogs and rates each one "
            "Great Deal, Fair or Overpriced by comparing its price, with shipping, to similar copies.")
 
 keys = key_status()
@@ -182,7 +182,7 @@ if not wishes:
     st.info("Your wishlist is empty. Add a record above.")
     st.stop()
 
-only_fits = st.toggle("Only show listings within my max price and condition", value=True)
+only_fits = st.toggle("Only show listings within the max price and condition", value=True)
 setup_errors_shown = set()
 
 for w in wishes:

@@ -127,6 +127,11 @@ def _words(text: str) -> set:
     return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
 
 
+def _artist_words(name: str) -> set:
+    """"Paul McCartney and Wings" and "Paul McCartney & Wings" have the same words."""
+    return _words(name.replace("&", " and ")) - {"and", "the"}
+
+
 def parse_search_result(item: dict, wanted_catno: str = "", wanted_artist: str = "") -> dict:
     """One Discogs search hit (a release = one pressing, or a master = the album, any pressing)."""
     title = item.get("title") or ""
@@ -153,7 +158,7 @@ def parse_search_result(item: dict, wanted_catno: str = "", wanted_artist: str =
         "have": (item.get("community") or {}).get("have", 0),
         "want": (item.get("community") or {}).get("want", 0),
         "catno_match": _catno_matches(wanted_catno, catno),
-        "artist_match": not wanted_artist or _words(wanted_artist) <= _words(artist),
+        "artist_match": not wanted_artist or _artist_words(wanted_artist) <= _artist_words(artist),
         "unofficial": any(f in ("Unofficial Release",) for f in formats),
     }
 
@@ -221,6 +226,9 @@ def find_release_candidates(artist: str, album: str, catno: str = "", limit: int
     note = None
     if catno:
         exact = _search({"artist": artist, "catno": catno}, "release", catno, artist, limit)
+        if not exact:  # the artist may be written differently on Discogs: try the title instead
+            exact = [c for c in _search({"catno": catno, "release_title": album}, "release", catno, artist, limit)
+                     if c["catno_match"]]
         if exact:
             return rank_candidates(exact)[:limit], None
         note = f"No vinyl pressing by this artist has catalog number “{catno}” on Discogs, so here are all pressings instead."

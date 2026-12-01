@@ -160,10 +160,16 @@ if show_total:
 else:
     left, right = st.container(), None
 with left:
-    st.subheader("Most valuable")
-    if not top:
+    if not records and not demo:
+        with st.container(border=True):
+            st.markdown("**Start here:** take photos or a short video of your records and upload them. "
+                        "The agent reads which records they are and values each one.")
+            st.page_link("views/add.py", label="Add records from photos or video", icon=":material/add_a_photo:")
+    elif not top:
+        st.subheader("Most valuable")
         st.info("Add and match records to see your most valuable ones here.")
     else:
+        st.subheader("Most valuable")
         cols = st.columns(5)
         for col, rec in zip(cols, top):
             rel = rec["release"] or {}
@@ -261,7 +267,7 @@ if not matching and not demo:
             media = b1.selectbox("Record condition *", grading.MEDIA_GRADES, index=None,
                                  placeholder="Choose a grade", help=grading.GRADE_HELP)
             sleeve = b2.selectbox("Sleeve condition", grading.SLEEVE_GRADES, index=None, placeholder="Choose a grade")
-            notes = b3.text_input("Notes", placeholder="Grandpa's copy, small seam split")
+            notes = b3.text_input("Notes", placeholder="e.g. small seam split")
             submitted = st.form_submit_button("Find on Discogs", icon=":material/search:", disabled=not ready)
         if submitted:
             missing = [n for n, v in [("artist", artist.strip()), ("album", album.strip()), ("record condition", media)] if not v]
@@ -323,7 +329,7 @@ elif matching:
 
 st.subheader(f"All records ({len(records)})")
 if not records:
-    st.info("Your collection is empty. Add your first record above.")
+    st.caption("No records yet.")
     st.stop()
 
 query = st.text_input("Filter", placeholder="Search by artist, album or label…", label_visibility="collapsed")

@@ -64,8 +64,8 @@ def db_path() -> Path:
     if override:
         return Path(override)
     path = DATA_DIR / "vinyl_agent.db"
-    if not SEED_DB.exists():
-        return path
+    if not SEED_DB.exists() or is_friend_edition():
+        return path  # the friend edition starts with an empty collection
     marker = DATA_DIR / ".seed_version"
     demo = not _setting("DISCOGS_TOKEN")
     current = marker.read_text().strip() if marker.exists() else None
@@ -153,3 +153,21 @@ def show_collection_total() -> bool:
     Off by default: each record still shows its own value. Set SHOW_COLLECTION_TOTAL=1 to show it.
     """
     return _setting("SHOW_COLLECTION_TOTAL").lower() in ("1", "true", "yes", "on")
+
+
+def is_friend_edition() -> bool:
+    """VINYL_EDITION=friend: a copy for someone else. Starts empty, adds records from photos and videos."""
+    return _setting("VINYL_EDITION").lower() == "friend"
+
+
+def get_app_passcode() -> str:
+    """APP_PASSCODE: if set, the app asks for it before showing anything (for a copy on the web)."""
+    return _setting("APP_PASSCODE")
+
+
+def get_claude_budget() -> float:
+    """CLAUDE_BUDGET_USD: Claude stops being used once this much has been spent on this copy. 0 or unset = no cap."""
+    try:
+        return max(0.0, float(_setting("CLAUDE_BUDGET_USD") or 0))
+    except ValueError:
+        return 0.0

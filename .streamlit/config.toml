@@ -23,3 +23,6 @@ textColor = "#E9E2D8"
 primaryColor = "#E07A4F"
 borderColor = "#3B332E"
 linkColor = "#E07A4F"
+
+[server]
+maxUploadSize = 500   # MB: phone videos of a shelf can be large

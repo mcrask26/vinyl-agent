@@ -44,7 +44,7 @@ views/collection.py    My Collection page (interface only)
 core/collection.py     add / match / value / refresh workflow (reused by scripts later)
 core/valuation.py      low / typical / high estimate + totals (pure logic, tested)
 core/ebay_value.py     value estimates from eBay listings (when Discogs prices are locked)
-scripts/import_list.py bulk-add records from a CSV list (artist, album)
+core/importer.py      bulk-add records from a CSV list or from photos/videos
 core/grading.py        Goldmine grading scale used by Discogs
 core/storage.py        SQLite database at data/vinyl_agent.db
 core/config.py         reads keys from .env or Streamlit secrets
@@ -159,3 +159,21 @@ Limits kept on purpose:
 - Each listing is read once and the reading is saved for 30 days.
 - The unattended daily check doesn't use Claude unless `CLAUDE_DAILY_CHECK=1`.
 - Both pages show how many requests were made and roughly what they cost.
+
+## A copy for a friend (VINYL_EDITION=friend)
+
+The same agent for someone else's records. It starts with an empty collection, and the **Add records**
+page reads records from uploaded photos and videos with Claude (about half a cent per photo or video frame).
+You check the list, then each record is matched to its pressing on Discogs and valued from eBay.
+
+Settings (Streamlit secrets on the hosted copy):
+
+```
+VINYL_EDITION = "friend"
+APP_PASSCODE = "something only your friend knows"
+CLAUDE_BUDGET_USD = "3"         # Claude stops being used after this much
+DISCOGS_TOKEN / EBAY_CLIENT_ID / EBAY_CLIENT_SECRET / LASTFM_API_KEY / ANTHROPIC_API_KEY
+```
+
+Leave SPOTIFY_CLIENT_ID out: the Spotify tab is hidden. The hosted copy can reset when it restarts,
+so the sidebar has **Backup** to download the collection and restore it.

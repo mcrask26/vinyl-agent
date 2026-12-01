@@ -3,7 +3,8 @@
 import streamlit as st
 
 from core import deals, discover, storage
-from core.config import (MissingKeyError, get_lastfm_key, get_spotify_client_id, get_spotify_redirect_uri)
+from core.config import (MissingKeyError, get_lastfm_key, get_spotify_client_id, get_spotify_redirect_uri,
+                         is_friend_edition)
 from core.format import ago, money
 from core.names import norm_artist
 from core.ui import claude_status, demo_mode, flash, md, show_flash
@@ -81,7 +82,7 @@ if "code" in params or "error" in params:
 # ---------- Page ----------
 
 st.title("Discover")
-st.caption("New music picked from what’s already on the shelf and what I stream. Nothing here is bought: "
+st.caption(("New music picked from what’s already on your shelf." if is_friend_edition() else "New music picked from what’s already on the shelf and what I stream.") + " Nothing here is bought: "
            "adding a record to the wishlist lets the deal finder watch for it.")
 demo = demo_mode()
 show_flash()
@@ -90,7 +91,11 @@ if not demo:
 
 records = storage.list_records()
 wishes = storage.list_wishes()
-tab_recs, tab_spotify, tab_missing = st.tabs(["Recommended for you", "Spotify vs your shelf", "Missing Pieces"])
+if is_friend_edition() and key_missing(get_spotify_client_id):
+    tab_recs, tab_missing = st.tabs(["Recommended for you", "Missing Pieces"])
+    tab_spotify = st.empty()  # Spotify login isn't set up on this copy
+else:
+    tab_recs, tab_spotify, tab_missing = st.tabs(["Recommended for you", "Spotify vs your shelf", "Missing Pieces"])
 
 # ----- (a) Recommendations -----
 
@@ -187,7 +192,9 @@ with tab_recs:
 with tab_spotify:
     sp_missing = key_missing(get_spotify_client_id)
     token = storage.get_state("spotify_token")
-    if demo:
+    if sp_missing and is_friend_edition():
+        pass  # no Spotify on this copy: the tab is hidden
+    elif demo:
         if storage.get_state("spotify_top"):
             st.caption(f"My Spotify top artists and tracks (saved {ago(storage.state_updated_at('spotify_top'))}), "
                        "compared with the records on my shelf.")

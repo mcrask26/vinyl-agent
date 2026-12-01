@@ -1,7 +1,7 @@
 """Bulk import from a list, with Discogs faked."""
 
 from core import storage
-from scripts import import_list
+from core import importer as import_list
 from tools import discogs
 
 
@@ -32,3 +32,9 @@ def test_import_adds_matches_and_skips_repeats(monkeypatch):
     assert recs["Nope"]["release_id"] is None and "Re-match" in recs["Nope"]["notes"]
     # Running again adds nothing
     assert import_list.import_rows(rows, log=lambda m: None)["skipped"] == 3
+
+
+def test_pick_prefers_the_catalog_number_that_was_read():
+    a, b = cand(1, "a", "US"), cand(2, "a", "UK")
+    b["catno_match"] = True
+    assert import_list.pick([a, b])["release_id"] == 2

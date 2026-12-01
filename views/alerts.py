@@ -5,6 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from core import alerts, deals, grading, storage
+from core.config import is_friend_edition
 from core.format import ago, money
 from core.ui import demo_mode, flash, md, show_flash
 
@@ -90,6 +91,9 @@ if last and last["errors"]:
 
 if demo:
     st.caption(":material/schedule: On my own computer the agent checks the wishlist by itself every morning at 9:00.")
+elif is_friend_edition():
+    st.caption(":material/schedule: Press **Check now** whenever you like. (The automatic 9:00 check only runs "
+               "on a copy installed on your own computer.)")
 else:
     with st.expander("Check automatically every day", icon=":material/schedule:"):
         if SCHEDULE_PLIST.exists():

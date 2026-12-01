@@ -84,13 +84,14 @@ def test_catno_search_then_album_fallback(fake_get):
     pressings = load_fixture("discogs_search.json")
     for r in pressings["results"]:
         r["master_id"] = 4300
-    # 1: catno search finds nothing, 2-3: album (master) search, 4: pressings of that album
-    queue += [FakeResp(200, {"results": []}), FakeResp(200, master), FakeResp(200, {"results": []}),
-              FakeResp(200, pressings)]
+    # 1-2: catno searches (by artist, then by title) find nothing, 3-4: album (master) search, 5: its pressings
+    queue += [FakeResp(200, {"results": []}), FakeResp(200, {"results": []}), FakeResp(200, master),
+              FakeResp(200, {"results": []}), FakeResp(200, pressings)]
     cands, note = discogs.find_release_candidates("Led Zeppelin", "Led Zeppelin IV", "XYZ-1")
     assert len(cands) == 3 and "XYZ-1" in note
     assert calls[0][1]["catno"] == "XYZ-1"
-    assert calls[3][1]["release_title"] == "Untitled"
+    assert calls[1][1]["catno"] == "XYZ-1" and calls[1][1]["release_title"] == "Led Zeppelin IV"
+    assert calls[4][1]["release_title"] == "Untitled"
     assert calls[0][2]["Authorization"] == "Discogs token=test-token"
     assert all(c[1]["format"] == "Vinyl" for c in calls)
 
