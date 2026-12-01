@@ -14,3 +14,12 @@ toolbarMode = "minimal"
 
 [browser]
 gatherUsageStats = false
+
+# Side menu: dark, like a record sleeve.
+[theme.sidebar]
+backgroundColor = "#1C1917"
+secondaryBackgroundColor = "#2B2521"
+textColor = "#E9E2D8"
+primaryColor = "#E07A4F"
+borderColor = "#3B332E"
+linkColor = "#E07A4F"
