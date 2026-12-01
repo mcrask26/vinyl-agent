@@ -53,6 +53,33 @@ def _seed_fingerprint() -> str:
     return f"{st.st_size}:{int(st.st_mtime)}"
 
 
+def account_dir() -> Path:
+    """Where each account's database lives in the friend edition (VINYL_DATA_DIR overrides it)."""
+    override = os.getenv("VINYL_DATA_DIR", "").strip()
+    return (Path(override) if override else DATA_DIR) / "users"
+
+
+def user_db_name(acct: str) -> str:
+    """The account's file name in the backup repo."""
+    return f"users/{acct}.db"
+
+
+def current_account() -> str:
+    """The signed-in account's id in the friend edition, "" otherwise (see core/accounts.py)."""
+    if not is_friend_edition():
+        return ""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+
+        if get_script_run_ctx() is None:
+            return ""
+        import streamlit as st
+
+        return st.session_state.get("account_id", "")
+    except Exception:
+        return ""
+
+
 def db_path() -> Path:
     """Where the app's data is saved. VINYL_DB_PATH overrides it (the tests use this).
 
@@ -60,6 +87,9 @@ def db_path() -> Path:
     public demo website) is only ever a copy of that sample, so it also reloads it whenever a
     newer sample is uploaded. A copy with a key (your own computer) never has its data replaced.
     """
+    acct = current_account()
+    if acct:
+        return account_dir() / f"{acct}.db"  # the friend edition: this person's own collection
     override = os.getenv("VINYL_DB_PATH", "").strip()
     if override:
         return Path(override)
@@ -166,7 +196,8 @@ def get_app_passcode() -> str:
 
 
 def get_claude_budget() -> float:
-    """CLAUDE_BUDGET_USD: Claude stops being used once this much has been spent on this copy. 0 or unset = no cap."""
+    """CLAUDE_BUDGET_USD: Claude stops being used once this much has been spent on this copy (in the friend
+    edition, by all accounts together). 0 or unset = no cap."""
     try:
         return max(0.0, float(_setting("CLAUDE_BUDGET_USD") or 0))
     except ValueError:

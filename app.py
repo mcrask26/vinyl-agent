@@ -5,13 +5,11 @@ Pages live in views/.
 """
 
 import hmac
-import sqlite3
-import tempfile
 from datetime import date
 
 import streamlit as st
 
-from core import storage
+from core import accounts, storage
 from core.config import db_path, get_app_passcode, is_friend_edition
 from core.ui import demo_mode
 
@@ -32,6 +30,15 @@ if passcode and not st.session_state.get("unlocked"):
     st.stop()
 
 friend = is_friend_edition()
+
+# ----- Accounts (friend edition): sign in with Google, each account has its own collection -----
+if friend:
+    email = accounts.current_email()
+    if not email:
+        accounts.sign_in_page()
+        st.stop()
+    accounts.open_account(email)
+
 new_alerts = storage.count_new_alerts()
 records = storage.list_records()
 
@@ -58,29 +65,12 @@ with st.sidebar:
     if friend:
         st.caption("Values your record collection, finds fair prices on records you want, and suggests what "
                    "to listen to next. It never buys anything.")
-        with st.popover("Backup", icon=":material/save:", width="stretch"):
-            st.caption("This website can reset when it restarts. Download a backup now and then, especially "
-                       "after adding records, and restore it here if your collection ever disappears.")
-            st.download_button("Download backup", db_path().read_bytes(), icon=":material/download:",
-                               file_name=f"vinyl-agent-backup-{date.today()}.db", width="stretch")
-            up = st.file_uploader("Restore a backup", type=["db"])
-            if up and st.button("Restore it (replaces what's here now)", width="stretch"):
-                with tempfile.NamedTemporaryFile(suffix=".db") as tmp:
-                    tmp.write(up.getvalue())
-                    tmp.flush()
-                    try:
-                        conn = sqlite3.connect(tmp.name)
-                        conn.execute("SELECT count(*) FROM collection").fetchone()
-                        conn.close()
-                        ok = True
-                    except sqlite3.DatabaseError:
-                        ok = False
-                if ok:
-                    db_path().write_bytes(up.getvalue())
-                    st.success("Restored.")
-                    st.rerun()
-                else:
-                    st.error("That file isn't a Vinyl Agent backup.")
+        st.caption(f"Signed in as {st.session_state['account_email']}")
+        st.download_button("Download my collection", db_path().read_bytes(), icon=":material/download:",
+                           file_name=f"vinyl-agent-{date.today()}.db", width="stretch",
+                           help="A copy of everything saved in your account, as a database file.")
+        if not accounts.is_dev_user():
+            st.button("Sign out", icon=":material/logout:", on_click=accounts.sign_out, width="stretch")
     else:
         st.caption("Most of these records were my grandfather’s. This app helps me figure out what I have, "
                    "find fair prices on records I want, and pick what to listen to next.")

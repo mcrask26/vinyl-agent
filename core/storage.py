@@ -9,7 +9,8 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from core.config import db_path
+from core import cloud_store
+from core.config import current_account, db_path, user_db_name
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS collection (
@@ -140,10 +141,15 @@ def connect():
     conn.row_factory = sqlite3.Row
     try:
         conn.executescript(SCHEMA)
+        before = conn.total_changes
         yield conn
         conn.commit()
+        changed = conn.total_changes > before
     finally:
         conn.close()
+    acct = current_account()
+    if changed and acct:
+        cloud_store.schedule_upload(user_db_name(acct), path)  # back it up (friend edition)
 
 
 def _row_to_record(row) -> dict:

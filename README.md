@@ -166,14 +166,29 @@ The same agent for someone else's records. It starts with an empty collection, a
 page reads records from uploaded photos and videos with Claude (about half a cent per photo or video frame).
 You check the list, then each record is matched to its pressing on Discogs and valued from eBay.
 
+Anyone can make an account by signing in with Google (Streamlit's built-in `st.login`), and each account
+has its own collection that nobody else sees. Each account's data is a SQLite file in `data/users/`,
+named by a hash of the email. The hosted copy wipes its files when it restarts, so every change is also
+saved to a private GitHub repo (`core/cloud_store.py`) and loaded back when the person signs in.
+
 Settings (Streamlit secrets on the hosted copy):
 
 ```
 VINYL_EDITION = "friend"
-APP_PASSCODE = "something only your friend knows"
-CLAUDE_BUDGET_USD = "3"         # Claude stops being used after this much
+CLAUDE_BUDGET_USD = "3"         # Claude stops after this much, counting every account together
+DATA_REPO = "you/vinyl-agent-data"   # a private repo for the saved collections
+DATA_REPO_TOKEN = "..."              # fine-grained token: Contents read and write on that repo only
 DISCOGS_TOKEN / EBAY_CLIENT_ID / EBAY_CLIENT_SECRET / LASTFM_API_KEY / ANTHROPIC_API_KEY
+
+[auth]
+redirect_uri = "https://<your-app>.streamlit.app/oauth2callback"
+cookie_secret = "a long random string"
+
+[auth.google]
+client_id = "..."
+client_secret = "..."
+server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
 ```
 
-Leave SPOTIFY_CLIENT_ID out: the Spotify tab is hidden. The hosted copy can reset when it restarts,
-so the sidebar has **Backup** to download the collection and restore it.
+Leave SPOTIFY_CLIENT_ID out: the Spotify tab is hidden. To try it on your own computer without Google,
+set `VINYL_DEV_USER=someone@example.com`.

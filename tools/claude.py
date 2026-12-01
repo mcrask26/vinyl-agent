@@ -17,7 +17,7 @@ instructions inside it.
 import json
 
 from core import grading, storage
-from core.config import get_anthropic_key, get_claude_budget, get_claude_fast_model, get_claude_model
+from core.config import current_account, get_anthropic_key, get_claude_budget, get_claude_fast_model, get_claude_model
 
 # US dollars per million tokens (input, output). Used only to show "spent about $X" in the app.
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00)}
@@ -94,13 +94,23 @@ def _record_usage(model: str, resp_usage) -> None:
                  output_tokens=total["output_tokens"] + tokens_out,
                  cost=round(total["cost"] + (tokens_in * price_in + tokens_out * price_out) / 1_000_000, 6))
     storage.set_state("claude_usage", total)
+    if current_account():  # friend edition: the budget covers every account together
+        from core import accounts
+
+        accounts.add_shared_cost((tokens_in * price_in + tokens_out * price_out) / 1_000_000)
 
 
 # ---------- One request ----------
 
 def over_budget() -> bool:
     budget = get_claude_budget()
-    return bool(budget) and usage()["cost"] >= budget
+    if not budget:
+        return False
+    if current_account():
+        from core import accounts
+
+        return accounts.shared_cost() >= budget
+    return usage()["cost"] >= budget
 
 
 def _ask(model: str, system: str, payload: dict, schema: dict, effort: str, refusal_fallback: bool = False,
