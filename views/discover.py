@@ -187,8 +187,12 @@ with tab_recs:
 with tab_spotify:
     sp_missing = key_missing(get_spotify_client_id)
     token = storage.get_state("spotify_token")
-    if sp_missing and demo:
-        st.caption("Spotify login works only on my own computer, where my Spotify account is connected.")
+    if demo:
+        if storage.get_state("spotify_top"):
+            st.caption(f"My Spotify top artists and tracks (saved {ago(storage.state_updated_at('spotify_top'))}), "
+                       "compared with the records on my shelf.")
+        else:
+            st.caption("Spotify login works only on my own computer, where my Spotify account is connected.")
     elif sp_missing:
         st.warning(sp_missing, icon=":material/key:")
         st.caption(f"In the Spotify app settings the Redirect URI must be exactly `{get_spotify_redirect_uri()}`.")
@@ -248,7 +252,7 @@ with tab_spotify:
         with s2:
             st.caption("Artists you stream a lot but don't own any records by, with prices for the album you play most.")
             todo = [e for e in lists["streamed_only"][:10] if e.get("top_album")]
-            if st.button(f"Look up prices for the top {len(todo)}", icon=":material/sell:", disabled=not todo,
+            if not demo and st.button(f"Look up prices for the top {len(todo)}", icon=":material/sell:", disabled=not todo,
                          help="About 2 Discogs calls and 1 eBay call per album."):
                 bar, prog = progress_bar("Checking prices…")
                 for i, e in enumerate(todo, start=1):
