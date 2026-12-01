@@ -235,6 +235,8 @@ with tab_spotify:
     top = storage.get_state("spotify_top")
     if top and records:
         lists = discover.spotify_lists(records, top)
+        hidden = storage.hidden_suggestions("spotify")  # artists I chose to leave out of this comparison
+        lists = {k: [e for e in v if norm_artist(e["name"]) not in hidden] for k, v in lists.items()}
         prices = storage.get_state("spotify_prices", {})
         s1, s2, s3 = st.tabs([f"Streamed and owned ({len(lists['both'])})",
                               f"Streamed, not owned ({len(lists['streamed_only'])})",
